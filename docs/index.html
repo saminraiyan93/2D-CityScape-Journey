@@ -1,0 +1,1811 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D CityScape: A day to night journey</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3fb;--ink:#14264a;--btn:#fff;--line:#b9c8e4}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a36;--ink:#e8eefc;--btn:#18294f;--line:#35508a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1600px;margin:auto;padding:24px 16px}
+h1{font-size:1.6rem;margin:0 0 16px}
+canvas{display:block;width:100%;height:auto;cursor:pointer}
+.g{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;color:inherit;background:var(--btn);border:1px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer}
+kbd{opacity:.6;font-size:.8em;margin-left:4px}
+</style></head><body><main>
+<h1>2D CityScape: A day to night journey</h1>
+<canvas id="c" width="1600" height="450" role="img" aria-label="Animated city street that changes from day to night"></canvas>
+<div class="g"><button data-key="d">Day <kbd>D</kbd></button><button data-key="n">Night <kbd>N</kbd></button><button data-key="c">Auto cycle <kbd>C</kbd></button></div><div class="g"><button data-key="b">Beacon <kbd>B</kbd></button><button data-key="t">Tower windows <kbd>T</kbd></button><button data-key="w">Building windows <kbd>W</kbd></button><button data-key="l">Street lamps <kbd>L</kbd></button></div><div class="g"><button data-speed="-1">Slower</button><button data-speed="1">Faster</button></div>
+<p>Click the scene to speed up and right-click to slow down. Web version of an OpenGL/GLUT project written in C++.</p>
+</main><script>
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const GL_QUADS = 4, GL_LINES = 2, GL_POLYGON = 0;
+let mode, pts = [];
+function glBegin(m) { mode = m; pts = []; }
+function glVertex2f(x, y) { pts.push([x, y]); }
+function glColor3ub(r, g, b) { ctx.fillStyle = ctx.strokeStyle = `rgb(${r},${g},${b})`; }
+function glEnd() {
+  const n = mode || pts.length;
+  for (let i = 0; i + n <= pts.length; i += n) {
+    ctx.beginPath();
+    pts.slice(i, i + n).forEach((p, j) => j ? ctx.lineTo(...p) : ctx.moveTo(...p));
+    if (mode === GL_LINES) ctx.stroke(); else ctx.fill();
+  }
+}
+function circle(radius, x, y, r, g, b) {
+  glColor3ub(r, g, b); ctx.beginPath(); ctx.arc(x, y, radius, 0, 7); ctx.fill();
+}
+const GL_MODELVIEW = 0;
+function glMatrixMode() {}
+function glLineWidth() {}
+function glPushMatrix() { ctx.save(); }
+function glPopMatrix() { ctx.restore(); }
+function glTranslatef(x, y) { ctx.translate(x, y); }
+
+// Bus animation variables
+let moveBus = 0.0;
+let busSpeed = 0.01;
+
+// Car2 animation variables
+let moveCar2 = 0.0;
+let car2Speed = 0.012;
+
+// Car1 animation variables
+let moveCar1 = 0.0;
+let car1Speed = 0.012;
+
+// Cloud1 animation variables
+let moveCloud1 = 0.0;
+let cloud1Speed = 0.003;
+
+// Cloud2 animation variables
+let moveCloud2 = 0.0;
+let cloud2Speed = 0.004;
+
+// Cloud3 animation variables
+let moveCloud3 = 0.0;
+let cloud3Speed = 0.0025;
+
+
+// handleKeypress Variables
+
+let beaconOn = false;  // false == blue (off), true == red (on)
+let towerLightsOn = false; // false == blue (off), true == yellow (on)
+let buildingWindowsOn = false;
+let lampsOn = false;
+
+// night mode variable
+let isNight = false;
+
+// auto cycle variable
+let autoCycle = true;
+
+
+function Sky()  // sky
+{
+    let r = 108, g = 205, b = 253;      // day
+    if(isNight)
+    {
+        r = 12; g = 56; b = 152;        // night
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-2.0, -0.36);
+    glVertex2f(2.0, -0.36);
+    glVertex2f(2.0, 0.56);
+    glVertex2f(-2.0, 0.56);
+    glEnd();
+}
+
+function SideWalk() // sw
+{
+    glBegin(GL_QUADS);
+    glColor3ub(206, 196, 191);
+    glVertex2f(-2.0, -0.42);
+    glVertex2f(2.0, -0.42);
+    glVertex2f(2.0, -0.36);
+    glVertex2f(-2.0, -0.36);
+    glEnd();
+}
+
+function Road() // road
+{
+    glBegin(GL_QUADS);
+    glColor3ub(70, 70, 70);
+    glVertex2f(-2.0, -0.56);
+    glVertex2f(2.0, -0.56);
+    glVertex2f(2.0, -0.42);
+    glVertex2f(-2.0, -0.42);
+    glEnd();
+}
+
+
+function building3Windows() // b3w
+{
+    let r = 20, g = 89, b = 182;        // off (blue)
+    if(buildingWindowsOn)
+    {
+        r = 254; g = 224; b = 105;      // on (yellow)
+    }
+
+
+    // Building3Window11
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.96, 0.02);
+    glVertex2f(-0.91, 0.02);
+    glVertex2f(-0.91, 0.07);
+    glVertex2f(-0.96, 0.07);
+    glEnd();
+
+    // Building3Window12
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.88, 0.02);
+    glVertex2f(-0.83, 0.02);
+    glVertex2f(-0.83, 0.07);
+    glVertex2f(-0.88, 0.07);
+    glEnd();
+
+    // Building3Window21
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.96, -0.07);
+    glVertex2f(-0.91, -0.07);
+    glVertex2f(-0.91, -0.02);
+    glVertex2f(-0.96, -0.02);
+    glEnd();
+
+    // Building3Window22
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.88, -0.07);
+    glVertex2f(-0.83, -0.07);
+    glVertex2f(-0.83, -0.02);
+    glVertex2f(-0.88, -0.02);
+    glEnd();
+
+    // Building3Window31
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.96, -0.15);
+    glVertex2f(-0.91, -0.15);
+    glVertex2f(-0.91, -0.10);
+    glVertex2f(-0.96, -0.10);
+    glEnd();
+
+    // Building3Window32
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.88, -0.15);
+    glVertex2f(-0.83, -0.15);
+    glVertex2f(-0.83, -0.10);
+    glVertex2f(-0.88, -0.10);
+    glEnd();
+}
+
+
+function building6Windows() // b6w
+{
+    let r = 20, g = 89, b = 182;        // off (blue)
+    if(buildingWindowsOn)
+    {
+        r = 254; g = 224; b = 105;      // on (yellow)
+    }
+     // Building7Window11
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.18, 0.02);
+    glVertex2f(0.23, 0.02);
+    glVertex2f(0.23, 0.07);
+    glVertex2f(0.18, 0.07);
+    glEnd();
+
+    // Building7Window12
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.27, 0.02);
+    glVertex2f(0.32, 0.02);
+    glVertex2f(0.32, 0.07);
+    glVertex2f(0.27, 0.07);
+    glEnd();
+
+    // Building7Window13
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.35, 0.02);
+    glVertex2f(0.40, 0.02);
+    glVertex2f(0.40, 0.07);
+    glVertex2f(0.35, 0.07);
+    glEnd();
+
+    // Building7Window21
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.18, -0.07);
+    glVertex2f(0.23, -0.07);
+    glVertex2f(0.23, -0.02);
+    glVertex2f(0.18, -0.02);
+    glEnd();
+
+    // Building7Window22
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.27, -0.07);
+    glVertex2f(0.32, -0.07);
+    glVertex2f(0.32, -0.02);
+    glVertex2f(0.27, -0.02);
+    glEnd();
+
+    // Building7Window23
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.35, -0.07);
+    glVertex2f(0.40, -0.07);
+    glVertex2f(0.40, -0.02);
+    glVertex2f(0.35, -0.02);
+    glEnd();
+
+    // Building7Window31
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.18, -0.15);
+    glVertex2f(0.23, -0.15);
+    glVertex2f(0.23, -0.10);
+    glVertex2f(0.18, -0.10);
+    glEnd();
+
+    // Building7Window32
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.27, -0.15);
+    glVertex2f(0.32, -0.15);
+    glVertex2f(0.32, -0.10);
+    glVertex2f(0.27, -0.10);
+    glEnd();
+
+    // Building7Window33
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.35, -0.15);
+    glVertex2f(0.40, -0.15);
+    glVertex2f(0.40, -0.10);
+    glVertex2f(0.35, -0.10);
+    glEnd();
+}
+
+function building1()    // b1
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-1.52, -0.36);
+    glVertex2f(-1.37, -0.36);
+    glVertex2f(-1.37, 0.07);
+    glVertex2f(-1.52, 0.07);
+    glEnd();
+}
+
+function building2()    // b2
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-1.30, -0.36);
+    glVertex2f(-1.16, -0.36);
+    glVertex2f(-1.16, 0.01);
+    glVertex2f(-1.30, 0.01);
+    glEnd();
+}
+
+function building3()    // b3
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-1.02, -0.36);
+    glVertex2f(-0.78, -0.36);
+    glVertex2f(-0.78, 0.14);
+    glVertex2f(-1.02, 0.14);
+    glEnd();
+
+    // render windows
+    building3Windows();     // render windows for building3
+}
+
+function building4()    // b4
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.31, -0.36);
+    glVertex2f(-0.18, -0.36);
+    glVertex2f(-0.18, 0.02);
+    glVertex2f(-0.31, 0.02);
+    glEnd();
+}
+
+function building5()    // b5
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.15, -0.36);
+    glVertex2f(0.02, -0.36);
+    glVertex2f(0.02, 0.13);
+    glVertex2f(-0.15, 0.13);
+    glEnd();
+}
+
+function building6()    // b6
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.13, -0.36);
+    glVertex2f(0.46, -0.36);
+    glVertex2f(0.46, 0.13);
+    glVertex2f(0.13, 0.13);
+    glEnd();
+
+    building6Windows();
+}
+
+function building7()    // b7
+{
+    let r = 76, g = 128, b = 236;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.50, -0.36);
+    glVertex2f(0.66, -0.36);
+    glVertex2f(0.66, -0.06);
+    glVertex2f(0.50, -0.06);
+    glEnd();
+}
+
+function building8()    // b8
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.57, -0.36);
+    glVertex2f(0.71, -0.36);
+    glVertex2f(0.71, 0.03);
+    glVertex2f(0.57, 0.03);
+    glEnd();
+}
+
+function building9()   // b9
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.75, -0.36);
+    glVertex2f(0.93, -0.36);
+    glVertex2f(0.93, -0.07);
+    glVertex2f(0.75, -0.07);
+    glEnd();
+}
+
+function building10()   // b10
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.81, -0.36);
+    glVertex2f(0.89, -0.36);
+    glVertex2f(0.89, 0.00);
+    glVertex2f(0.81, 0.00);
+    glEnd();
+}
+
+function building11()   // b11
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(0.98, -0.36);
+    glVertex2f(1.27, -0.36);
+    glVertex2f(1.27, 0.18);
+    glVertex2f(0.98, 0.18);
+    glEnd();
+}
+
+function building12()   // b12
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(1.40, -0.36);
+    glVertex2f(1.55, -0.36);
+    glVertex2f(1.55, 0.02);
+    glVertex2f(1.40, 0.02);
+    glEnd();
+}
+
+function building13()   // b13
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 10; g = 32; b = 92;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(1.45, 0.02);
+    glVertex2f(1.51, 0.02);
+    glVertex2f(1.51, 0.05);
+    glVertex2f(1.45, 0.05);
+    glEnd();
+}
+
+function building14()   // b14
+{
+    let r = 76, g = 129, b = 221;
+    if(isNight)
+    {
+        r = 16; g = 46; b = 118;
+    }
+
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(1.73, -0.36);
+    glVertex2f(1.89, -0.36);
+    glVertex2f(1.89, 0.08);
+    glVertex2f(1.73, 0.08);
+    glEnd();
+}
+
+
+function TowerWindows() // twrwin
+{
+    let r = 20, g = 89, b = 182;        // off (blue)
+    if(towerLightsOn)
+    {
+        r = 254; g = 224; b = 105;      // on (yellow)
+    }
+
+    // TowerWindow1
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.67, 0.20);
+    glVertex2f(-0.37, 0.20);
+    glVertex2f(-0.37, 0.25);
+    glVertex2f(-0.67, 0.25);
+    glEnd();
+
+    // TowerWindow2
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.67, 0.11);
+    glVertex2f(-0.37, 0.11);
+    glVertex2f(-0.37, 0.16);
+    glVertex2f(-0.67, 0.16);
+    glEnd();
+
+    // TowerWindow3
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.67, 0.02);
+    glVertex2f(-0.37, 0.02);
+    glVertex2f(-0.37, 0.07);
+    glVertex2f(-0.67, 0.07);
+    glEnd();
+
+    // TowerWindow4
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.67, -0.08);
+    glVertex2f(-0.37, -0.08);
+    glVertex2f(-0.37, -0.03);
+    glVertex2f(-0.67, -0.03);
+    glEnd();
+
+    // TowerWindow5
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.67, -0.17);
+    glVertex2f(-0.37, -0.17);
+    glVertex2f(-0.37, -0.12);
+    glVertex2f(-0.67, -0.12);
+    glEnd();
+}
+
+
+function TowerBeacon()  // twrbcn
+{
+    let r = 20, g = 89, b = 182;        // off (blue)
+    if(beaconOn)
+    {
+        r = 255; g = 0; b = 0;          // on (red)
+    }
+
+    circle(0.015, -0.52, 0.525, r, g, b);
+    glBegin(GL_QUADS);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.535, 0.495);
+    glVertex2f(-0.505, 0.495);
+    glVertex2f(-0.505, 0.525);
+    glVertex2f(-0.535, 0.525);
+    glEnd();
+}
+
+function Tower()    // twr
+{
+    // TowerBase
+    glBegin(GL_QUADS);
+    glColor3ub(105, 153, 236);
+    glVertex2f(-0.73, -0.36);
+    glVertex2f(-0.31, -0.36);
+    glVertex2f(-0.31, 0.31);
+    glVertex2f(-0.73, 0.31);
+    glEnd();
+
+    // TowerTop
+    glBegin(GL_QUADS);
+    glColor3ub(76, 129, 221);
+    glVertex2f(-0.62, 0.31);
+    glVertex2f(-0.42, 0.31);
+    glVertex2f(-0.42, 0.36);
+    glVertex2f(-0.62, 0.36);
+    glEnd();
+
+    // TowerAntenna
+    glBegin(GL_LINES);
+    glColor3ub(31, 55, 107);
+    glVertex2f(-0.52, 0.36);
+    glVertex2f(-0.52, 0.50);
+    glEnd();
+
+
+    // Antenna-BeaconLight
+    TowerBeacon();
+
+    // Tower Windows
+    TowerWindows();
+
+}
+
+
+function SkylineBuildings()     // skb
+{
+    // Building1
+    building1();
+
+    // Building2
+    building2();
+
+    // Building3
+    building3();
+
+    // Building4
+    building4();
+
+    // Building5
+    building5();
+
+    // Building6
+    building6();
+
+    // Building7
+    building7();
+
+    // Building8
+    building8();
+
+    // Building9
+    building9();
+
+    // Building10
+    building10();
+
+    // Building11
+    building11();
+
+    // Building12
+    building12();
+
+    // Building13
+    building13();
+
+    // Building14
+    building14();
+
+    // Tower
+    Tower();
+
+}
+
+
+
+function Bush1()    // bsh1
+{
+    circle(0.06,  -1.18, -0.32,  46, 154, 58);
+    circle(0.07,  -1.12, -0.28,  46, 154, 58);
+    circle(0.07,  -1.04, -0.29,  46, 154, 58);
+    circle(0.06,  -0.97, -0.32,  46, 154, 58);
+    circle(0.055, -1.07, -0.325, 46, 154, 58);
+    glBegin(GL_QUADS);  // Bush Base to Blend with Sidewalk
+    glColor3ub(46, 154, 58);
+    glVertex2f(-1.18, -0.38);
+    glVertex2f(-0.97, -0.38);
+    glVertex2f(-0.97, -0.34);
+    glVertex2f(-1.18, -0.34);
+    glEnd();
+}
+
+
+function Bush2()    // bsh2
+{
+    circle(0.06,  -0.22, -0.32,  46, 154, 58);
+    circle(0.075, -0.16, -0.27,  46, 154, 58);
+    circle(0.08,  -0.08, -0.25,  46, 154, 58);
+    circle(0.07,   0.00, -0.28,  46, 154, 58);
+    circle(0.06,   0.05, -0.32,  46, 154, 58);
+    circle(0.06,  -0.11, -0.32,  46, 154, 58);
+    glBegin(GL_QUADS);  // Bush Base to Blend with Sidewalk
+    glColor3ub(46, 154, 58);
+    glVertex2f(-0.22, -0.38);
+    glVertex2f(0.05, -0.38);
+    glVertex2f(0.06, -0.32);
+    glVertex2f(-0.22, -0.32);
+    glEnd();
+}
+
+
+function Bush3()    // bsh3
+{
+    circle(0.05,   1.38, -0.33,  46, 154, 58);
+    circle(0.065,  1.44, -0.29,  46, 154, 58);
+    circle(0.06,   1.51, -0.30,  46, 154, 58);
+    circle(0.05,   1.55, -0.33,  46, 154, 58);
+    circle(0.055,  1.46, -0.33,  46, 154, 58);
+}
+
+
+
+function Bushes()   // bsh
+{
+    // ---------- Bush 1 ----------
+    Bush1();
+
+    // ---------- Bush 2 ----------
+    Bush2();
+
+    // ---------- Bush 3 ----------
+    Bush3();
+}
+
+
+function Tree1()     // t1
+{
+    // ---------- Left tree trunk ----------
+    glBegin(GL_QUADS);
+    glColor3ub(138, 90, 43);
+    glVertex2f(-1.86, -0.36);
+    glVertex2f(-1.83, -0.36);
+    glVertex2f(-1.83, -0.16);
+    glVertex2f(-1.86, -0.16);
+    glEnd();
+
+    // Left Tree Leafs
+    circle(0.12, -1.85, -0.06, 62, 168, 69);
+
+    // ---------- Left tree branches ----------
+    glLineWidth(4.0);
+    glBegin(GL_LINES);
+    glColor3ub(138, 90, 43);
+    glVertex2f(-1.85, -0.16);  // Base branch
+    glVertex2f(-1.88, -0.09);  // left branch
+    glVertex2f(-1.85, -0.16);  // Base branch
+    glVertex2f(-1.81, -0.10);  // right branch
+    glEnd();
+}
+
+
+function Tree2()    // t2
+{
+    // ---------- Right tree trunk ----------
+    glBegin(GL_QUADS);
+    glColor3ub(138, 90, 43);
+    glVertex2f(1.92, -0.36);
+    glVertex2f(1.96, -0.36);
+    glVertex2f(1.96, -0.19);
+    glVertex2f(1.92, -0.19);
+    glEnd();
+
+    // Right Tree Leafs
+    circle(0.10,  1.93, -0.10, 62, 168, 69);
+
+}
+
+function Trees()    // trees
+{
+
+    // Left Tree
+    Tree1();
+
+    // Right Tree
+    Tree2();
+
+}
+
+
+
+function LaneDashes()   // lanedash
+{
+    // LaneDash1
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-1.88, -0.49);
+    glVertex2f(-1.71, -0.49);
+    glEnd();
+
+    // LaneDash2
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-1.58, -0.49);
+    glVertex2f(-1.41, -0.49);
+    glEnd();
+
+    // LaneDash3
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-1.28, -0.49);
+    glVertex2f(-1.11, -0.49);
+    glEnd();
+
+    // LaneDash4
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-0.98, -0.49);
+    glVertex2f(-0.81, -0.49);
+    glEnd();
+
+    // LaneDash5
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-0.68, -0.49);
+    glVertex2f(-0.51, -0.49);
+    glEnd();
+
+    // LaneDash6
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-0.36, -0.49);
+    glVertex2f(-0.19, -0.49);
+    glEnd();
+
+    // LaneDash7
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-0.03, -0.49);
+    glVertex2f(0.14, -0.49);
+    glEnd();
+
+    // LaneDash8
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(0.31, -0.49);
+    glVertex2f(0.48, -0.49);
+    glEnd();
+
+    // LaneDash9
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(0.63, -0.49);
+    glVertex2f(0.80, -0.49);
+    glEnd();
+
+    // LaneDash10
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(0.97, -0.49);
+    glVertex2f(1.14, -0.49);
+    glEnd();
+
+    // LaneDash11
+    glBegin(GL_LINES);
+    glColor3ub(238, 238, 236);
+    glVertex2f(1.74, -0.49);
+    glVertex2f(1.91, -0.49);
+    glEnd();
+}
+
+
+function ZebraCrossWalk()   // zebra
+{
+    // Zebra1
+    glBegin(GL_QUADS);
+    glColor3ub(238, 238, 236);
+    glVertex2f(1.29, -0.46);
+    glVertex2f(1.65, -0.46);
+    glVertex2f(1.63, -0.44);
+    glVertex2f(1.31, -0.44);
+    glEnd();
+
+    // Zebra2
+    glBegin(GL_QUADS);
+    glColor3ub(238, 238, 236);
+    glVertex2f(1.24, -0.50);
+    glVertex2f(1.68, -0.50);
+    glVertex2f(1.66, -0.47);
+    glVertex2f(1.27, -0.47);
+    glEnd();
+
+    // Zebra3
+    glBegin(GL_QUADS);
+    glColor3ub(238, 238, 236);
+    glVertex2f(1.20, -0.55);
+    glVertex2f(1.70, -0.55);
+    glVertex2f(1.68, -0.52);
+    glVertex2f(1.22, -0.52);
+    glEnd();
+}
+
+
+function BusStopShelter()   // bs_shelter
+{
+    // Shelter RoofTop
+    glBegin(GL_QUADS);
+    glColor3ub(37, 68, 123);
+    glVertex2f(-1.71, -0.12);
+    glVertex2f(-1.28, -0.12);
+    glVertex2f(-1.31, -0.07);
+    glVertex2f(-1.69, -0.07);
+    glEnd();
+
+    // Shelter Glass
+    glBegin(GL_QUADS);
+    glColor3ub(120, 212, 252);
+    glVertex2f(-1.67, -0.36);
+    glVertex2f(-1.32, -0.36);
+    glVertex2f(-1.32, -0.12);
+    glVertex2f(-1.67, -0.12);
+    glEnd();
+
+    // Shelter Left post
+    glBegin(GL_QUADS);
+    glColor3ub(28, 41, 76);
+    glVertex2f(-1.69, -0.37);
+    glVertex2f(-1.67, -0.37);
+    glVertex2f(-1.67, -0.12);
+    glVertex2f(-1.69, -0.12);
+    glEnd();
+
+    // Shelter Right post
+    glBegin(GL_QUADS);
+    glColor3ub(28, 41, 76);
+    glVertex2f(-1.32, -0.37);
+    glVertex2f(-1.30, -0.37);
+    glVertex2f(-1.30, -0.12);
+    glVertex2f(-1.32, -0.12);
+    glEnd();
+}
+
+
+function BusStopSeat()      // bs_seat
+{
+    // Shelter Seat
+    glBegin(GL_QUADS);
+    glColor3ub(179, 106, 41);
+    glVertex2f(-1.64, -0.30);
+    glVertex2f(-1.37, -0.30);
+    glVertex2f(-1.37, -0.28);
+    glVertex2f(-1.64, -0.28);
+    glEnd();
+
+    // Shelter Seat Base
+    glBegin(GL_QUADS);
+    glColor3ub(179, 106, 41);
+    glVertex2f(-1.65, -0.34);
+    glVertex2f(-1.36, -0.34);
+    glVertex2f(-1.36, -0.32);
+    glVertex2f(-1.65, -0.32);
+    glEnd();
+
+    // Shelter Seat Leg
+    glBegin(GL_LINES);
+    glColor3ub(179, 106, 41);
+    glVertex2f(-1.62, -0.30);
+    glVertex2f(-1.62, -0.37);
+    glVertex2f(-1.39, -0.30);
+    glVertex2f(-1.39, -0.37);
+    glEnd();
+}
+
+
+function BusStopSign()      // bs_sign
+{
+    // SignBoard
+    glBegin(GL_QUADS);
+    glColor3ub(3, 77, 202);
+    glVertex2f(-1.27, -0.21);
+    glVertex2f(-1.15, -0.21);
+    glVertex2f(-1.15, -0.09);
+    glVertex2f(-1.27, -0.09);
+    glEnd();
+
+    // SignBoard Icon
+    glBegin(GL_QUADS);
+    glColor3ub(238, 238, 236);
+    glVertex2f(-1.26, -0.17);
+    glVertex2f(-1.16, -0.17);
+    glVertex2f(-1.16, -0.13);
+    glVertex2f(-1.26, -0.13);
+    glEnd();
+
+    // SignBoard Pole
+    glBegin(GL_QUADS);
+    glColor3ub(66, 72, 101);
+    glVertex2f(-1.23, -0.38);
+    glVertex2f(-1.21, -0.38);
+    glVertex2f(-1.21, -0.21);
+    glVertex2f(-1.23, -0.21);
+    glEnd();
+
+    // Bus wheels
+
+    circle(0.012, -1.235, -0.18, 238, 238, 236);
+    circle(0.012, -1.185, -0.18, 238, 238, 236);
+}
+
+
+function BusStop()      // bs
+{
+    // BusStop Shelter
+    BusStopShelter();
+
+    // BusStop Seat
+    BusStopSeat();
+
+    // BusStop Sign
+    BusStopSign();
+
+}
+
+
+function LampLeft()     // lamp_left
+{
+    let r = 255, g = 255, b = 255;      // off (white)
+    if(lampsOn)
+    {
+        r = 255; g = 224; b = 102;      // on (yellow)
+    }
+
+    // Lamp Base
+    glBegin(GL_QUADS);
+    glColor3ub(29, 40, 69);
+    glVertex2f(-1.18, -0.39);
+    glVertex2f(-1.11, -0.39);
+    glVertex2f(-1.12, -0.36);
+    glVertex2f(-1.17, -0.36);
+    glEnd();
+
+    // Lamp Pole
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(-1.16, -0.36);
+    glVertex2f(-1.14, -0.36);
+    glVertex2f(-1.14, 0.13);
+    glVertex2f(-1.16, 0.13);
+    glEnd();
+
+    // Lamp Arm
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(-1.1446, 0.1273);
+    glVertex2f(-1.1554, 0.1327);
+    glVertex2f(-1.1354, 0.1727);
+    glVertex2f(-1.1246, 0.1673);
+
+    glVertex2f(-1.1278, 0.1644);
+    glVertex2f(-1.1322, 0.1756);
+    glVertex2f(-1.0822, 0.1956);
+    glVertex2f(-1.0778, 0.1844);
+    glEnd();
+
+    // ----- LampHead ------
+    // dome
+    glBegin(GL_POLYGON);
+    glColor3ub(29, 40, 69);
+    glVertex2f(-0.9834, 0.1642);
+    glVertex2f(-0.9842, 0.1729);
+    glVertex2f(-0.9907, 0.1821);
+    glVertex2f(-1.0022, 0.1907);
+    glVertex2f(-1.0172, 0.1977);
+    glVertex2f(-1.0340, 0.2022);
+    glVertex2f(-1.0505, 0.2036);
+    glVertex2f(-1.0647, 0.2019);
+    glVertex2f(-1.0750, 0.1972);
+    glVertex2f(-1.0800, 0.1900);
+    glEnd();
+
+    // light bowl
+    glBegin(GL_POLYGON);
+    glColor3ub(r, g, b);
+    glVertex2f(-0.9931, 0.1667);
+    glVertex2f(-0.9964, 0.1637);
+    glVertex2f(-1.0039, 0.1623);
+    glVertex2f(-1.0148, 0.1627);
+    glVertex2f(-1.0278, 0.1648);
+    glVertex2f(-1.0412, 0.1684);
+    glVertex2f(-1.0535, 0.1731);
+    glVertex2f(-1.0631, 0.1782);
+    glVertex2f(-1.0690, 0.1832);
+    glVertex2f(-1.0703, 0.1875);
+    glEnd();
+}
+
+
+function LampRight()    // lamp_right
+{
+    let r = 255, g = 255, b = 255;      // off (white)
+    if(lampsOn)
+    {
+        r = 255; g = 224; b = 102;      // on (yellow)
+    }
+
+    // Lamp Base
+    glBegin(GL_QUADS);
+    glColor3ub(29, 40, 69);
+    glVertex2f(1.52, -0.39);
+    glVertex2f(1.58, -0.39);
+    glVertex2f(1.57, -0.36);
+    glVertex2f(1.53, -0.36);
+    glEnd();
+
+    // Lamp Pole
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(1.54, -0.36);
+    glVertex2f(1.56, -0.36);
+    glVertex2f(1.56, 0.15);
+    glVertex2f(1.54, 0.15);
+    glEnd();
+
+        // Lamp Arm
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(1.5548, 0.1536);
+    glVertex2f(1.5452, 0.1464);
+    glVertex2f(1.5152, 0.1864);
+    glVertex2f(1.5248, 0.1936);
+
+    glVertex2f(1.5200, 0.1960);
+    glVertex2f(1.5200, 0.1840);
+    glVertex2f(1.4700, 0.1840);
+    glVertex2f(1.4700, 0.1960);
+    glEnd();
+
+    // -------- Lamp Head ---------
+    // dome
+    glBegin(GL_POLYGON);
+    glColor3ub(29, 40, 69);
+    glVertex2f(1.4700, 0.1900);
+    glVertex2f(1.4650, 0.1972);
+    glVertex2f(1.4547, 0.2019);
+    glVertex2f(1.4405, 0.2036);
+    glVertex2f(1.4240, 0.2022);
+    glVertex2f(1.4072, 0.1977);
+    glVertex2f(1.3922, 0.1907);
+    glVertex2f(1.3807, 0.1821);
+    glVertex2f(1.3742, 0.1729);
+    glVertex2f(1.3734, 0.1642);
+    glEnd();
+
+    // light bowl
+    glBegin(GL_POLYGON);
+    glColor3ub(r, g, b);
+    glVertex2f(1.4603, 0.1875);
+    glVertex2f(1.4590, 0.1832);
+    glVertex2f(1.4531, 0.1782);
+    glVertex2f(1.4435, 0.1731);
+    glVertex2f(1.4312, 0.1684);
+    glVertex2f(1.4178, 0.1648);
+    glVertex2f(1.4048, 0.1627);
+    glVertex2f(1.3939, 0.1623);
+    glVertex2f(1.3864, 0.1637);
+    glVertex2f(1.3831, 0.1667);
+    glEnd();
+}
+
+
+function StreetLamps()      // lamp
+{
+    // ---------- Left Lamp --------------
+    LampLeft();
+
+    // ---------- Right Lamp --------------
+    LampRight();
+}
+
+
+function TrafficLight()     // tl
+{
+    // Base
+    glBegin(GL_QUADS);
+    glColor3ub(29, 40, 69);
+    glVertex2f(1.27, -0.39);
+    glVertex2f(1.34, -0.39);
+    glVertex2f(1.33, -0.36);
+    glVertex2f(1.28, -0.36);
+    glEnd();
+
+    // Pole
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(1.29, -0.38);
+    glVertex2f(1.31, -0.38);
+    glVertex2f(1.31, -0.16);
+    glVertex2f(1.29, -0.16);
+    glEnd();
+
+    // Housing
+    glBegin(GL_QUADS);
+    glColor3ub(42, 47, 77);
+    glVertex2f(1.26, -0.16);
+    glVertex2f(1.35, -0.16);
+    glVertex2f(1.35, 0.06);
+    glVertex2f(1.26, 0.06);
+    glEnd();
+
+    // Lights
+    circle(0.03, 1.30,  0.02, 224, 43, 43);
+    circle(0.03, 1.30, -0.05, 255, 211, 74);
+    circle(0.03, 1.30, -0.12, 31, 209, 74);
+    }
+
+function Shop()     // shop
+{
+    // wall
+    glBegin(GL_QUADS);
+    glColor3ub(211, 200, 194);
+    glVertex2f(1.61, -0.36);
+    glVertex2f(1.87, -0.36);
+    glVertex2f(1.87, -0.15);
+    glVertex2f(1.61, -0.15);
+    glEnd();
+
+    // shop glass
+    glBegin(GL_QUADS);
+    glColor3ub(115, 211, 254);
+    glVertex2f(1.64, -0.33);
+    glVertex2f(1.84, -0.33);
+    glVertex2f(1.84, -0.18);
+    glVertex2f(1.64, -0.18);
+    glEnd();
+
+    // roof base
+    glBegin(GL_QUADS);
+    glColor3ub(246, 244, 244);
+    glVertex2f(1.58, -0.15);
+    glVertex2f(1.85, -0.15);
+    glVertex2f(1.83, -0.07);
+    glVertex2f(1.60, -0.07);
+    glEnd();
+
+    // pattern1
+    glBegin(GL_QUADS);
+    glColor3ub(238, 56, 64);
+    glVertex2f(1.58, -0.15);
+    glVertex2f(1.614, -0.15);
+    glVertex2f(1.614, -0.07);
+    glVertex2f(1.58, -0.07);
+    glEnd();
+
+    // pattern2
+    glBegin(GL_QUADS);
+    glColor3ub(238, 56, 64);
+    glVertex2f(1.648, -0.15);
+    glVertex2f(1.682, -0.15);
+    glVertex2f(1.682, -0.07);
+    glVertex2f(1.648, -0.07);
+    glEnd();
+
+    // pattern3
+    glBegin(GL_QUADS);
+    glColor3ub(238, 56, 64);
+    glVertex2f(1.716, -0.15);
+    glVertex2f(1.75, -0.15);
+    glVertex2f(1.75, -0.07);
+    glVertex2f(1.716, -0.07);
+    glEnd();
+
+    // pattern4
+    glBegin(GL_QUADS);
+    glColor3ub(238, 56, 64);
+    glVertex2f(1.784, -0.15);
+    glVertex2f(1.818, -0.15);
+    glVertex2f(1.818, -0.07);
+    glVertex2f(1.784, -0.07);
+    glEnd();
+
+}
+
+
+function Bench()    // bench
+{
+    // BenchBack
+    glBegin(GL_QUADS);
+    glColor3ub(194, 114, 44);
+    glVertex2f(0.59, -0.28);
+    glVertex2f(0.84, -0.28);
+    glVertex2f(0.84, -0.25);
+    glVertex2f(0.59, -0.25);
+    glEnd();
+
+    // BenchSeat
+    glBegin(GL_QUADS);
+    glColor3ub(194, 114, 44);
+    glVertex2f(0.59, -0.32);
+    glVertex2f(0.84, -0.32);
+    glVertex2f(0.84, -0.30);
+    glVertex2f(0.59, -0.30);
+    glEnd();
+
+    // BenchLegs
+    glBegin(GL_LINES);
+    glColor3ub(25, 35, 57);
+    glVertex2f(0.62, -0.32);
+    glVertex2f(0.62, -0.38);
+    glVertex2f(0.82, -0.32);
+    glVertex2f(0.82, -0.38);
+    glEnd();
+}
+
+
+function Bin()      // bin
+{
+    // BinBody
+    glBegin(GL_QUADS);
+    glColor3ub(5, 115, 50);
+    glVertex2f(0.90, -0.38);
+    glVertex2f(1.00, -0.38);
+    glVertex2f(1.02, -0.24);
+    glVertex2f(0.89, -0.24);
+    glEnd();
+
+    // BinLid
+    glBegin(GL_QUADS);
+    glColor3ub(5, 115, 50);
+    glVertex2f(0.88, -0.24);
+    glVertex2f(1.03, -0.24);
+    glVertex2f(1.03, -0.21);
+    glVertex2f(0.88, -0.21);
+    glEnd();
+
+    // Bin Symbol
+    circle(0.035, 0.95, -0.31, 255, 255, 255);
+}
+
+
+function Bus()  // bus
+{
+    // BusBody
+    glBegin(GL_QUADS);
+    glColor3ub(221, 31, 39);
+    glVertex2f(-0.98, -0.41);
+    glVertex2f(-0.35, -0.41);
+    glVertex2f(-0.35, -0.19);
+    glVertex2f(-0.98, -0.19);
+    glEnd();
+
+    // BusWin1
+    glBegin(GL_QUADS);
+    glColor3ub(128, 217, 253);
+    glVertex2f(-0.95, -0.30);
+    glVertex2f(-0.87, -0.30);
+    glVertex2f(-0.87, -0.23);
+    glVertex2f(-0.95, -0.23);
+    glEnd();
+
+    // BusWin2
+    glBegin(GL_QUADS);
+    glColor3ub(128, 217, 253);
+    glVertex2f(-0.85, -0.30);
+    glVertex2f(-0.76, -0.30);
+    glVertex2f(-0.76, -0.23);
+    glVertex2f(-0.85, -0.23);
+    glEnd();
+
+    // BusWin3
+    glBegin(GL_QUADS);
+    glColor3ub(128, 217, 253);
+    glVertex2f(-0.74, -0.30);
+    glVertex2f(-0.65, -0.30);
+    glVertex2f(-0.65, -0.23);
+    glVertex2f(-0.74, -0.23);
+    glEnd();
+
+    // BusWin4
+    glBegin(GL_QUADS);
+    glColor3ub(128, 217, 253);
+    glVertex2f(-0.63, -0.30);
+    glVertex2f(-0.53, -0.30);
+    glVertex2f(-0.53, -0.23);
+    glVertex2f(-0.63, -0.23);
+    glEnd();
+
+    // BusWin5
+    glBegin(GL_QUADS);
+    glColor3ub(128, 217, 253);
+    glVertex2f(-0.51, -0.30);
+    glVertex2f(-0.44, -0.30);
+    glVertex2f(-0.44, -0.23);
+    glVertex2f(-0.51, -0.23);
+    glEnd();
+
+    // BusDoor
+    glBegin(GL_QUADS);
+    glColor3ub(145, 151, 160);
+    glVertex2f(-0.41, -0.30);
+    glVertex2f(-0.38, -0.30);
+    glVertex2f(-0.38, -0.23);
+    glVertex2f(-0.41, -0.23);
+    glEnd();
+
+    // Bus Wheel
+
+    circle(0.04, -0.84, -0.39, 28, 28, 40); // Tyer-1
+    circle(0.04, -0.50, -0.39, 28, 28, 40); // Tyer-2
+    circle(0.02, -0.84, -0.39, 255, 255, 255);  // Rim1
+    circle(0.02, -0.50, -0.39, 255, 255, 255);  // Rim2
+}
+
+
+function Car1()  // car1
+{
+    // CarBody
+    glBegin(GL_QUADS);
+    glColor3ub(12, 79, 190);
+    glVertex2f(0.15, -0.40);
+    glVertex2f(0.64, -0.40);
+    glVertex2f(0.64, -0.32);
+    glVertex2f(0.15, -0.32);
+    glEnd();
+
+    // CarCabin
+    glBegin(GL_QUADS);
+    glColor3ub(12, 79, 190);
+    glVertex2f(0.26, -0.32);
+    glVertex2f(0.58, -0.32);
+    glVertex2f(0.49, -0.26);
+    glVertex2f(0.34, -0.26);
+    glEnd();
+
+    // CarWin1
+    glBegin(GL_POLYGON);
+    glColor3ub(133, 221, 253);
+    glVertex2f(0.32, -0.32);
+    glVertex2f(0.40, -0.32);
+    glVertex2f(0.40, -0.28);
+    glVertex2f(0.33, -0.28);
+    glEnd();
+
+    // CarWin2
+    glBegin(GL_POLYGON);
+    glColor3ub(133, 221, 253);
+    glVertex2f(0.42, -0.32);
+    glVertex2f(0.52, -0.32);
+    glVertex2f(0.50, -0.28);
+    glVertex2f(0.42, -0.28);
+    glEnd();
+
+    // Car Wheel
+    circle(0.04, 0.25, -0.40, 28, 28, 40);  // Tyer-1
+    circle(0.04, 0.54, -0.40, 28, 28, 40);  // Tyer-2
+    circle(0.02, 0.25, -0.40, 255, 255, 255);   // rim1
+    circle(0.02, 0.54, -0.40, 255, 255, 255);   // rim2
+
+    // Car Light
+
+    circle(0.015, 0.62, -0.36, 236, 6, 18);  // headlight
+
+    circle(0.015, 0.17, -0.36, 255, 224, 102); // BackLight
+
+    // BackLight Body
+    glBegin(GL_QUADS);
+    glColor3ub(255, 224, 102);
+    glVertex2f(0.15, -0.345);
+    glVertex2f(0.17, -0.345);
+    glVertex2f(0.17, -0.375);
+    glVertex2f(0.15, -0.375);
+    glEnd();
+}
+
+
+function Car2()  // car2
+{
+    // CarBody
+    glBegin(GL_QUADS);
+    glColor3ub(85, 107, 47);
+    glVertex2f(0.15, -0.40);
+    glVertex2f(0.64, -0.40);
+    glVertex2f(0.64, -0.32);
+    glVertex2f(0.15, -0.32);
+    glEnd();
+
+    // CarCabin
+    glBegin(GL_QUADS);
+    glColor3ub(85, 107, 47);
+    glVertex2f(0.26, -0.32);
+    glVertex2f(0.58, -0.32);
+    glVertex2f(0.49, -0.26);
+    glVertex2f(0.34, -0.26);
+    glEnd();
+
+    // CarWin1
+    glBegin(GL_POLYGON);
+    glColor3ub(133, 221, 253);
+    glVertex2f(0.32, -0.32);
+    glVertex2f(0.40, -0.32);
+    glVertex2f(0.40, -0.28);
+    glVertex2f(0.33, -0.28);
+    glEnd();
+
+    // CarWin2
+    glBegin(GL_POLYGON);
+    glColor3ub(133, 221, 253);
+    glVertex2f(0.42, -0.32);
+    glVertex2f(0.52, -0.32);
+    glVertex2f(0.50, -0.28);
+    glVertex2f(0.42, -0.28);
+    glEnd();
+
+    // Car Wheel
+    circle(0.04, 0.25, -0.40, 28, 28, 40);  // Tyer-1
+    circle(0.04, 0.54, -0.40, 28, 28, 40);  // Tyer-2
+    circle(0.02, 0.25, -0.40, 255, 255, 255);   // rim1
+    circle(0.02, 0.54, -0.40, 255, 255, 255);   // rim2
+
+    // Car Light
+    circle(0.015, 0.62, -0.36, 255, 224, 102);  // headlight
+    circle(0.015, 0.17, -0.36, 236, 6, 18);     // BackLight
+
+    // BackLight Body
+    glBegin(GL_QUADS);
+    glColor3ub(236, 6, 18);
+    glVertex2f(0.15, -0.345);
+    glVertex2f(0.17, -0.345);
+    glVertex2f(0.17, -0.375);
+    glVertex2f(0.15, -0.375);
+    glEnd();
+}
+
+
+
+
+
+function BusDrive()     // uBus
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveBus, -0.03, 0.0);
+    Bus();
+    glPopMatrix();
+}
+
+function Car2Drive()     // uCar2
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveCar2, -0.04, 0.0);
+    Car2();
+    glPopMatrix();
+}
+
+
+function uBus()    // update bus
+{
+    moveBus += busSpeed;
+    if(moveBus > 3.0)
+    {
+        moveBus = -1.7;
+    }
+    
+    setTimeout(uBus, 20);
+}
+
+function uCar2()    // update car
+{
+    moveCar2 += car2Speed;
+    if(moveCar2 > 1.9)
+    {
+        moveCar2 = -2.7;
+    }
+    
+    setTimeout(uCar2, 20);
+}
+
+
+function Car1Drive()     // uCar1
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveCar1, -0.11, 0.0);
+    Car1();
+    glPopMatrix();
+}
+
+function uCar1()    // update car (right to left)
+{
+    if(moveCar1 < -2.7)
+    {
+        moveCar1 = 1.9;
+    }
+    moveCar1 -= car1Speed;
+    
+    setTimeout(uCar1, 20);
+}
+
+
+function Sun()  // sun
+{
+    let r = 255, g = 211, b = 74;       // sun (day yellow)
+    if(isNight)
+    {
+        r = 240; g = 243; b = 250;      // moon (night white)
+    }
+    circle(0.12, 0.85, 0.35, r, g, b);
+}
+
+
+function Cloud1()   // cld1
+{
+    let r = 247, g = 250, b = 255;      // day (white)
+    if(isNight)
+    {
+        r = 42; g = 82; b = 168;        // night (soft blue)
+    }
+
+    circle(0.06, -1.72, 0.35, r, g, b);
+    circle(0.08, -1.59, 0.40, r, g, b);
+    circle(0.07, -1.45, 0.37, r, g, b);
+    glBegin(GL_QUADS);  // cloud1Base
+    glColor3ub(r, g, b);
+    glVertex2f(-1.72, 0.29);
+    glVertex2f(-1.45, 0.3);
+    glVertex2f(-1.51, 0.40);
+    glVertex2f(-1.67, 0.37);
+    glEnd();
+}
+
+function Cloud2()   // cld2
+{
+    let r = 247, g = 250, b = 255;      // day (white)
+    if(isNight)
+    {
+        r = 42; g = 82; b = 168;        // night (soft blue)
+    }
+
+    circle(0.04, 0.08, 0.35, r, g, b);
+    circle(0.07, 0.21, 0.40, r, g, b);
+    circle(0.05, 0.36, 0.35, r, g, b);
+    glBegin(GL_QUADS);  // cloud2Base
+    glColor3ub(r, g, b);
+    glVertex2f(0.08, 0.31);
+    glVertex2f(0.36, 0.3);
+    glVertex2f(0.36, 0.4);
+    glVertex2f(0.08, 0.38);
+    glEnd();
+}
+
+function Cloud3()   // cld3
+{
+    let r = 247, g = 250, b = 255;      // day (white)
+    if(isNight)
+    {
+        r = 42; g = 82; b = 168;        // night (soft blue)
+    }
+
+    circle(0.06, 1.41, 0.35, r, g, b);
+    circle(0.08, 1.54, 0.40, r, g, b);
+    circle(0.06, 1.70, 0.35, r, g, b);
+    glBegin(GL_QUADS);  // cloud3Base
+    glColor3ub(r, g, b);
+    glVertex2f(1.41, 0.29);
+    glVertex2f(1.7, 0.29);
+    glVertex2f(1.7, 0.41);
+    glVertex2f(1.40, 0.409);
+    glEnd();
+}
+
+
+function Clouds()   // cld
+{
+    // cloud1
+    Cloud1();
+
+    // cloud2
+    Cloud2();
+
+    // cloud3
+    Cloud3();
+}
+
+
+function Cloud1Drift()  // cloud1 drifting animation
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveCloud1, 0.075, 0.0);
+    Cloud1();
+    glPopMatrix();
+}
+
+function Cloud2Drift()  // cloud2 drifting animation
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveCloud2, 0.07, 0.0);
+    Cloud2();
+    glPopMatrix();
+}
+
+function Cloud3Drift()  // cloud3 drifting animation
+{
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(moveCloud3, 0.08, 0.0);
+    Cloud3();
+    glPopMatrix();
+}
+
+function CloudsDrift()  // uClouds
+{                   // all clouds drifting
+    Cloud1Drift();
+    Cloud2Drift();
+    Cloud3Drift();
+}
+
+function uCloud1() // update cloud1
+{
+    moveCloud1 += cloud1Speed;
+    if(moveCloud1 > 3.8)
+    {
+        moveCloud1 = -0.65;
+    }
+    
+    setTimeout(uCloud1, 20);
+}
+
+function uCloud2() // update cloud2
+{
+    moveCloud2 += cloud2Speed;
+    if(moveCloud2 > 2.0)
+    {
+        moveCloud2 = -2.45;
+    }
+    
+    setTimeout(uCloud2, 20);
+}
+
+function uCloud3() // update cloud3
+{
+    moveCloud3 += cloud3Speed;
+    if(moveCloud3 > 0.7)
+    {
+        moveCloud3 = -3.8;
+    }
+    
+    setTimeout(uCloud3, 20);
+}
+
+
+function uDayNight()   // uDayNight
+{                           // automatic day-to-night cycle
+    if(autoCycle)
+    {
+        isNight = !isNight;
+        beaconOn = isNight;
+        towerLightsOn = isNight;
+        buildingWindowsOn = isNight;
+        lampsOn = isNight;
+        
+    }
+    setTimeout(uDayNight, 5000);
+}
+
+
+
+
+const base = [busSpeed, car1Speed, car2Speed, cloud1Speed, cloud2Speed, cloud3Speed];
+let level = 0;
+function changeSpeed(step) {
+  level = Math.max(-3, Math.min(10, level + step));
+  [busSpeed, car1Speed, car2Speed, cloud1Speed, cloud2Speed, cloud3Speed] =
+    base.map(s => Math.max(0, s + level * 0.005));
+}
+function press(key) {
+  if (key === 'b') beaconOn = !beaconOn;
+  if (key === 't') towerLightsOn = !towerLightsOn;
+  if (key === 'w') buildingWindowsOn = !buildingWindowsOn;
+  if (key === 'l') lampsOn = !lampsOn;
+  if (key === 'c') autoCycle = !autoCycle;
+  if (key === 'n' || key === 'd') {
+    autoCycle = false;
+    isNight = beaconOn = towerLightsOn = buildingWindowsOn = lampsOn = key === 'n';
+  }
+}
+document.addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey) press(e.key.toLowerCase()); });
+document.querySelectorAll('[data-key]').forEach(el => el.onclick = () => press(el.dataset.key));
+document.querySelectorAll('[data-speed]').forEach(el => el.onclick = () => changeSpeed(+el.dataset.speed));
+cv.onclick = () => changeSpeed(1);
+cv.oncontextmenu = e => { e.preventDefault(); changeSpeed(-1); };
+
+function display() {
+  const s = cv.width / 4;
+  ctx.setTransform(s, 0, 0, -s, 2 * s, 0.5625 * s);
+  ctx.fillStyle = '#fff'; ctx.fillRect(-2, -0.5625, 4, 1.125);
+  ctx.lineWidth = 4 / 400;
+  Sky(); Sun(); CloudsDrift(); SkylineBuildings(); Bushes(); SideWalk(); Road(); LaneDashes(); ZebraCrossWalk(); BusStop(); StreetLamps(); TrafficLight(); Shop(); Trees(); Bench(); Bin(); BusDrive(); Car2Drive(); Car1Drive();
+  requestAnimationFrame(display);
+}
+[uBus, uCar1, uCar2, uCloud1, uCloud2, uCloud3].forEach(f => setTimeout(f, 20));
+setTimeout(uDayNight, 5000);
+display();
+</script></body></html>
